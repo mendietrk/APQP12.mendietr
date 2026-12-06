@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corrección de jornadas</title>
+  <style>
+    :root {
+      --bg: #eef1f4; --surface: #ffffff; --ink: #1b2430; --muted: #5d6b7b;
+      --line: #d3dae2; --run: #0f6e5b; --run-ink: #ffffff; --stop: #b3402f; --wash: #e3f1ed; --warn: #8a5a00; --warn-bg: #fff3d6;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12171d; --surface: #1b222b; --ink: #e8edf2; --muted: #93a1b0;
+        --line: #2d3743; --run: #3fb89c; --run-ink: #06201a; --stop: #e57b6a; --wash: #183a33; --warn: #f0c36a; --warn-bg: #3a2f14;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--ink);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+    h1 { font-size: 1.25rem; margin: 0 0 4px; }
+    h2 { font-size: 1.0625rem; margin: 0; }
+    p { margin: 0; color: var(--muted); }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .label { font-size: .875rem; color: var(--muted); }
+    button { font: inherit; cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--run); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    label { display: grid; gap: 4px; font-size: .875rem; color: var(--muted); }
+    select, input {
+      padding: 9px 10px; font: inherit; color: var(--ink); background: var(--bg);
+      border: 1px solid var(--line); border-radius: 8px; width: 100%; min-width: 0;
+    }
+    input:disabled { opacity: .7; }
+    input[aria-invalid=true] { border-color: var(--stop); border-width: 2px; }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+    .btn { padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; }
+    .btn-run { background: var(--run); border-color: var(--run); color: var(--run-ink); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+    .err { color: var(--stop); font-size: .875rem; }
+    .ok { color: var(--run); font-size: .875rem; font-weight: 600; }
+
+    /* Tarjeta de jornada */
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; display: grid; gap: 12px; }
+    .card.dirty { border-left: 6px solid var(--warn); }
+    .card-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; justify-content: space-between; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+    .badge { font-size: .75rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); color: var(--muted); }
+    .bounds { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+
+    .row.cols { display: none; }
+    .row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 84px 44px; gap: 8px; align-items: end; }
+    .cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) 84px 44px; gap: 8px; font-size: .8125rem; color: var(--muted); }
+    .cap { font-size: .75rem; color: var(--muted); display: block; margin-bottom: 2px; }
+    .dur { text-align: right; padding-bottom: 10px; }
+    .del { width: 44px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 1.25rem; }
+    .row-msg { grid-column: 1 / -1; color: var(--stop); font-size: .8125rem; margin-top: -4px; }
+    .rows { display: grid; gap: 12px; }
+    .notice { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 12px; font-size: .875rem; }
+    .summary { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+
+    @media (min-width: 761px) {
+      .row.cols { display: grid; }
+      .cap { display: none; }
+      .dur { padding-bottom: 10px; }
+    }
+    @media (max-width: 760px) {
+      .row { grid-template-columns: 1fr 1fr; padding: 12px; background: var(--bg); border-radius: 8px; }
+      .row > .f-name { grid-column: 1 / -1; }
+      .row > .f-dur { grid-column: 1; }
+      .row > .f-del { grid-column: 2; justify-self: end; }
+      .dur { text-align: left; }
+    }
+  </style>
+</head>
+<body
+  data-employees-url="<%= typeof empleadosUrl !== 'undefined' ? empleadosUrl : '/resumen/empleados' %>"
+  data-list-url="<%= typeof jornadasUrl !== 'undefined' ? jornadasUrl : '/fix/jornadas' %>"
+  data-save-url="<%= typeof guardarUrl !== 'undefined' ? guardarUrl : '/fix/guardar' %>">
+<main>
+  <header>
+    <h1>Corrección de jornadas</h1>
+    <p>Consulta la hora de inicio y fin de cada actividad y corrige los errores. Solo se pueden editar jornadas ya cerradas.</p>
+  </header>
+
+  <section class="panel">
+    <form id="form" autocomplete="off">
+      <div class="fields">
+        <label>Empleado
+          <select id="emp" required><option value="">Cargando empleados…</option></select>
+        </label>
+        <label>Desde
+          <input type="date" id="from" required>
+        </label>
+        <label>Hasta
+          <input type="date" id="to" required>
+        </label>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn btn-run" id="btn-go">Buscar jornadas</button>
+      </div>
+      <p class="err" id="error" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <p id="count" role="status"></p>
+  <div id="list" style="display:grid; gap:16px;"></div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var employeesUrl = document.body.dataset.employeesUrl;
+  var listUrl = document.body.dataset.listUrl;
+  var saveUrl = document.body.dataset.saveUrl;
+  var MAX_SEGMENTS = 200;
+  var MAX_NAME = 40;
+
+  var jornadas = [];   // { id, version, abierta, cierreManual, editada, nombreEmpleado, orig, draft, el }
+  var activityNames = []; // sugerencias para el campo de actividad
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function mk(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function dateValue(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parseDay(v) { var p = v.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function toInput(ms) {
+    var d = new Date(ms);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  function fromInput(v) { return v ? new Date(v).getTime() : NaN; }
+  function hms(ms) {
+    var s = Math.round(Math.max(0, ms) / 1000);
+    return Math.floor(s / 3600) + ':' + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60);
+  }
+  function setError(t) { $('error').textContent = t || ''; $('error').hidden = !t; }
+
+  /* ---------- Fechas por defecto: últimos 7 días ---------- */
+  var today = new Date();
+  $('to').value = dateValue(today);
+  $('from').value = dateValue(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
+
+  /* ---------- Empleados ---------- */
+  fetch(employeesUrl, { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
+    .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .then(function (data) {
+      var sel = $('emp');
+      sel.textContent = '';
+      var list = data.empleados || [];
+      sel.appendChild(new Option(list.length ? 'Selecciona un empleado' : 'No hay empleados con jornadas registradas', ''));
+      list.forEach(function (e) { sel.appendChild(new Option(e.nombre + ' (No. ' + e.numero + ')', e.numero)); });
+    })
+    .catch(function () {
+      $('emp').innerHTML = '<option value="">No se pudo cargar la lista</option>';
+      setError('No se pudo cargar la lista de empleados. Revisa la ruta ' + employeesUrl + ' en el servidor.');
+    });
+
+  /* ---------- Modelo de edición ---------- */
+  function toDraft(src) {
+    return {
+      inicio: new Date(src.inicio).getTime(),
+      fin: src.fin ? new Date(src.fin).getTime() : NaN,
+      cambios: (src.cambios || []).map(function (c) {
+        return { nombre: c.nombre, inicio: new Date(c.inicio).getTime(), fin: new Date(c.fin).getTime() };
+      }).sort(function (a, b) { return a.inicio - b.inicio; })
+    };
+  }
+  function clone(d) { return { inicio: d.inicio, fin: d.fin, cambios: d.cambios.map(function (c) { return { nombre: c.nombre, inicio: c.inicio, fin: c.fin }; }) }; }
+  function norm(d) {
+    return JSON.stringify([d.inicio, d.fin, d.cambios.map(function (c) { return [c.nombre.trim(), c.inicio, c.fin]; })]);
+  }
+  function isDirty(j) { return norm(j.draft) !== norm(j.orig); }
+  function anyDirty() { return jornadas.some(isDirty); }
+
+  // Devuelve errores generales, errores por fila y tiempo sin asignar.
+  function validate(d) {
+    var general = [], rows = d.cambios.map(function () { return ''; });
+    var okBounds = isFinite(d.inicio) && isFinite(d.fin);
+
+    if (!okBounds) general.push('Escribe la hora de entrada y de salida.');
+    else if (d.fin <= d.inicio) general.push('La salida debe ser posterior a la entrada.');
+
+    d.cambios.forEach(function (c, i) {
+      var nombre = c.nombre.trim();
+      if (!nombre) rows[i] = 'Escribe el nombre de la actividad.';
+      else if (nombre.length > MAX_NAME) rows[i] = 'El nombre admite hasta ' + MAX_NAME + ' caracteres.';
+      else if (!isFinite(c.inicio) || !isFinite(c.fin)) rows[i] = 'Escribe la hora de inicio y de fin.';
+      else if (c.fin <= c.inicio) rows[i] = 'El fin debe ser posterior al inicio.';
+      else if (okBounds && d.fin > d.inicio && (c.inicio < d.inicio || c.fin > d.fin)) rows[i] = 'Queda fuera de la jornada (entre la entrada y la salida).';
+    });
+
+    // Empalmes entre tramos válidos
+    var idx = [];
+    d.cambios.forEach(function (c, i) { if (!rows[i]) idx.push(i); });
+    idx.sort(function (a, b) { return d.cambios[a].inicio - d.cambios[b].inicio; });
+    for (var k = 1; k < idx.length; k++) {
+      var prev = d.cambios[idx[k - 1]], cur = d.cambios[idx[k]];
+      if (cur.inicio < prev.fin && !rows[idx[k]]) {
+        rows[idx[k]] = 'Se empalma con "' + prev.nombre.trim() + '" (' + hms(prev.fin - prev.inicio) + ').';
+      }
+    }
+    if (d.cambios.length > MAX_SEGMENTS) general.push('Máximo ' + MAX_SEGMENTS + ' tramos por jornada.');
+
+    var hasErr = general.length > 0 || rows.some(Boolean);
+    var gap = null;
+    if (!hasErr) {
+      var covered = d.cambios.reduce(function (s, c) { return s + (c.fin - c.inicio); }, 0);
+      gap = (d.fin - d.inicio) - covered;
+    }
+    return { general: general, rows: rows, hasErr: hasErr, gap: gap };
+  }
+
+  /* ---------- Carga de jornadas ---------- */
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    setError('');
+    var numero = $('emp').value, fromV = $('from').value, toV = $('to').value;
+    if (!numero) return setError('Selecciona un empleado.');
+    if (!fromV || !toV) return setError('Elige la fecha inicial y la final.');
+    var desde = parseDay(fromV), hasta = parseDay(toV);
+    if (hasta < desde) return setError('La fecha final no puede ser anterior a la inicial.');
+    hasta = new Date(hasta.getFullYear(), hasta.getMonth(), hasta.getDate() + 1);
+    if ((hasta - desde) / 86400000 > 93) return setError('Para corregir, el rango máximo es de 93 días.');
+    if (anyDirty() && !confirm('Hay cambios sin guardar. ¿Descartarlos y buscar de nuevo?')) return;
+
+    var btn = $('btn-go');
+    btn.disabled = true; btn.textContent = 'Buscando…';
+    var q = '?numero=' + encodeURIComponent(numero) + '&desde=' + encodeURIComponent(desde.toISOString()) + '&hasta=' + encodeURIComponent(hasta.toISOString());
+
+    fetch(listUrl + q, { headers: { 'Accept': 'application/json' }, cache: 'no-store' })
+      .then(readJson)
+      .then(function (data) { setJornadas(data.jornadas || []); })
+      .catch(function (err) { setError(errText('No se pudieron cargar las jornadas', err)); })
+      .then(function () { btn.disabled = false; btn.textContent = 'Buscar jornadas'; });
+  });
+
+  function readJson(res) {
+    if (res.ok) return res.json();
+    return res.json().catch(function () { return {}; }).then(function (b) {
+      throw new Error('HTTP ' + res.status + (b && b.error ? ': ' + b.error : (res.status === 404 ? ': la ruta no existe en el servidor' : '')));
+    });
+  }
+  function errText(prefix, err) {
+    return err && err.name === 'TypeError' ? 'No se pudo contactar al servidor.' : prefix + ' (' + err.message + ').';
+  }
+
+  function setJornadas(list) {
+    jornadas = list.map(function (j) {
+      return {
+        id: j.id, version: j.version, abierta: !!j.abierta, cierreManual: !!j.cierreManual, editada: !!j.editada,
+        nombreEmpleado: j.nombreEmpleado, actividadActual: j.actividadActual,
+        orig: toDraft(j), draft: toDraft(j), el: null
+      };
+    });
+    var names = {};
+    jornadas.forEach(function (j) { j.orig.cambios.forEach(function (c) { names[c.nombre] = true; }); });
+    names['Sin asignar'] = true;
+    activityNames = Object.keys(names).sort();
+    var dl = $('names-list');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'names-list'; document.body.appendChild(dl); }
+    dl.textContent = '';
+    activityNames.forEach(function (n) { dl.appendChild(new Option(n)); });
+
+    $('count').textContent = jornadas.length
+      ? jornadas.length + ' jornada' + (jornadas.length === 1 ? '' : 's') + ' en el rango elegido.'
+      : 'No hay jornadas de este empleado en el rango elegido.';
+    var box = $('list');
+    box.textContent = '';
+    jornadas.forEach(function (j) { j.el = buildCard(j); box.appendChild(j.el); });
+  }
+
+  /* ---------- Tarjeta de una jornada ---------- */
+  function buildCard(j) {
+    var editable = !j.abierta;
+    var card = mk('section', 'card');
+    card.setAttribute('aria-label', 'Jornada del ' + new Date(j.orig.inicio).toLocaleDateString('es-MX'));
+
+    // Encabezado
+    var head = mk('div', 'card-head');
+    var t = mk('div');
+    t.appendChild(mk('h2', '', new Date(j.orig.inicio).toLocaleDateString('es-MX', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })));
+    var badges = mk('div', 'badges');
+    if (j.abierta) badges.appendChild(mk('span', 'badge', 'Abierta'));
+    if (j.cierreManual) badges.appendChild(mk('span', 'badge', 'Cierre manual'));
+    if (j.editada) badges.appendChild(mk('span', 'badge', 'Corregida'));
+    t.appendChild(badges);
+    head.appendChild(t);
+    var sum = mk('div', 'summary label');
+    var sumDur = mk('span', 'num'), sumGap = mk('span', 'num');
+    sum.appendChild(sumDur); sum.appendChild(sumGap);
+    head.appendChild(sum);
+    card.appendChild(head);
+
+    if (j.abierta) {
+      card.appendChild(mk('div', 'notice', 'Esta jornada sigue abierta' + (j.actividadActual ? ' (actividad actual: ' + j.actividadActual + ')' : '') + '. Ciérrala desde la pantalla de supervisión para poder corregirla.'));
+    }
+
+    // Entrada y salida
+    var bounds = mk('div', 'bounds');
+    var inIni = mkDt('Entrada', j.draft.inicio, !editable);
+    var inFin = mkDt('Salida', j.draft.fin, !editable);
+    bounds.appendChild(inIni.label); bounds.appendChild(inFin.label);
+    card.appendChild(bounds);
+
+    // Tramos
+    var cols = mk('div', 'row cols');
+    cols.setAttribute('aria-hidden', 'true');
+    ['Actividad', 'Inicio', 'Fin', 'Duración', ''].forEach(function (h, i) { cols.appendChild(mk('span', i === 3 ? 'dur' : '', h)); });
+    var rowsBox = mk('div', 'rows');
+    card.appendChild(cols);
+    card.appendChild(rowsBox);
+
+    var rowRefs = [];
+    function buildRows() {
+      rowsBox.textContent = '';
+      rowRefs = [];
+      j.draft.cambios.forEach(function (c, i) {
+        var row = mk('div', 'row');
+
+        var fName = mk('label', 'f-name'); fName.appendChild(mk('span', 'cap', 'Actividad'));
+        var iName = document.createElement('input');
+        iName.type = 'text'; iName.value = c.nombre; iName.maxLength = MAX_NAME; iName.setAttribute('list', 'names-list');
+        iName.setAttribute('aria-label', 'Actividad del tramo ' + (i + 1)); iName.disabled = !editable;
+        iName.addEventListener('input', function () { c.nombre = iName.value; refresh(); });
+        fName.appendChild(iName);
+
+        var a = mkDt('Inicio', c.inicio, !editable, 'Inicio del tramo ' + (i + 1));
+        a.input.addEventListener('input', function () { c.inicio = fromInput(a.input.value); refresh(); });
+        var b = mkDt('Fin', c.fin, !editable, 'Fin del tramo ' + (i + 1));
+        b.input.addEventListener('input', function () { c.fin = fromInput(b.input.value); refresh(); });
+
+        var fDur = mk('div', 'f-dur'); fDur.appendChild(mk('span', 'cap', 'Duración'));
+        var dur = mk('div', 'dur num'); fDur.appendChild(dur);
+
+        var fDel = mk('div', 'f-del');
+        var del = mk('button', 'del', '×'); del.type = 'button'; del.disabled = !editable;
+        del.setAttribute('aria-label', 'Quitar el tramo ' + (i + 1));
+        del.addEventListener('click', function () { j.draft.cambios.splice(i, 1); buildRows(); refresh(); });
+        fDel.appendChild(del);
+
+        var msg = mk('div', 'row-msg'); msg.hidden = true;
+
+        row.appendChild(fName); row.appendChild(a.label); row.appendChild(b.label); row.appendChild(fDur); row.appendChild(fDel); row.appendChild(msg);
+        rowsBox.appendChild(row);
+        rowRefs.push({ iName: iName, iIni: a.input, iFin: b.input, dur: dur, msg: msg });
+      });
+    }
+    buildRows();
+
+    // Acciones
+    var actions = mk('div', 'actions');
+    actions.style.marginTop = '0';
+    var btnAdd = mk('button', 'btn', 'Agregar tramo'); btnAdd.type = 'button'; btnAdd.disabled = !editable;
+    var btnUndo = mk('button', 'btn', 'Descartar cambios'); btnUndo.type = 'button';
+    var btnSave = mk('button', 'btn btn-run', 'Guardar corrección'); btnSave.type = 'button';
+    var status = mk('span', 'label'); status.setAttribute('role', 'status');
+    var errBox = mk('p', 'err'); errBox.setAttribute('role', 'alert'); errBox.hidden = true;
+    if (editable) { actions.appendChild(btnSave); actions.appendChild(btnUndo); actions.appendChild(btnAdd); actions.appendChild(status); }
+    card.appendChild(actions);
+    card.appendChild(errBox);
+
+    inIni.input.addEventListener('input', function () { j.draft.inicio = fromInput(inIni.input.value); refresh(); });
+    inFin.input.addEventListener('input', function () { j.draft.fin = fromInput(inFin.input.value); refresh(); });
+
+    btnAdd.addEventListener('click', function () {
+      var last = j.draft.cambios.length ? j.draft.cambios[j.draft.cambios.length - 1] : null;
+      var ini = last && isFinite(last.fin) ? last.fin : j.draft.inicio;
+      var fin = isFinite(j.draft.fin) && ini < j.draft.fin ? j.draft.fin : ini + 60000;
+      j.draft.cambios.push({ nombre: '', inicio: ini, fin: fin });
+      buildRows(); refresh();
+      var r = rowRefs[rowRefs.length - 1]; if (r) r.iName.focus();
+    });
+
+    btnUndo.addEventListener('click', function () {
+      j.draft = clone(j.orig);
+      inIni.input.value = toInput(j.draft.inicio);
+      inFin.input.value = isFinite(j.draft.fin) ? toInput(j.draft.fin) : '';
+      buildRows(); refresh();
+      errBox.hidden = true; status.textContent = '';
+    });
+
+    btnSave.addEventListener('click', function () {
+      var v = validate(j.draft);
+      if (v.hasErr || !isDirty(j)) return;
+      if (v.gap > 0 && !confirm('Quedarán ' + hms(v.gap) + ' de la jornada sin actividad asignada (no se contarán en ninguna actividad). ¿Guardar de todos modos?')) return;
+
+      errBox.hidden = true;
+      btnSave.disabled = true; btnSave.textContent = 'Guardando…';
+      var sorted = j.draft.cambios.slice().sort(function (x, y) { return x.inicio - y.inicio; });
+      fetch(saveUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: j.id, version: j.version,
+          inicio: new Date(j.draft.inicio).toISOString(),
+          fin: new Date(j.draft.fin).toISOString(),
+          cambios: sorted.map(function (c) { return { nombre: c.nombre.trim(), inicio: new Date(c.inicio).toISOString(), fin: new Date(c.fin).toISOString() }; })
+        })
+      })
+        .then(readJson)
+        .then(function (data) {
+          var n = data.jornada;
+          j.version = n.version; j.editada = true; j.cierreManual = !!n.cierreManual;
+          j.orig = toDraft(n); j.draft = clone(j.orig);
+          var fresh = buildCard(j);
+          fresh.querySelector('[role=status]').textContent = 'Corrección guardada.';
+          fresh.querySelector('[role=status]').className = 'ok';
+          card.replaceWith(fresh);
+          j.el = fresh;
+        })
+        .catch(function (err) {
+          errBox.textContent = err && /HTTP 409/.test(err.message)
+            ? 'Esta jornada cambió desde que la abriste (otra persona la corrigió o el empleado la actualizó). Vuelve a buscar y repite la corrección. ' + err.message
+            : errText('No se pudo guardar', err);
+          errBox.hidden = false;
+          btnSave.disabled = false; btnSave.textContent = 'Guardar corrección';
+        });
+    });
+
+    // Recalcula duraciones, errores y estado de los botones sin reconstruir los campos.
+    function refresh() {
+      var v = validate(j.draft);
+      var dirty = isDirty(j);
+      card.classList.toggle('dirty', dirty);
+
+      inFin.input.setAttribute('aria-invalid', String(v.general.length > 0 && !(isFinite(j.draft.fin) && j.draft.fin > j.draft.inicio)));
+      inIni.input.setAttribute('aria-invalid', String(!isFinite(j.draft.inicio)));
+
+      var total = isFinite(j.draft.fin) && isFinite(j.draft.inicio) ? j.draft.fin - j.draft.inicio : NaN;
+      sumDur.textContent = 'Duración de la jornada: ' + (isFinite(total) && total > 0 ? hms(total) : '—');
+      sumGap.textContent = v.gap != null && v.gap > 0 ? 'Sin asignar: ' + hms(v.gap) : '';
+
+      j.draft.cambios.forEach(function (c, i) {
+        var r = rowRefs[i];
+        if (!r) return;
+        var d = c.fin - c.inicio;
+        r.dur.textContent = isFinite(d) && d > 0 ? hms(d) : '—';
+        var m = v.rows[i];
+        r.msg.textContent = m; r.msg.hidden = !m;
+        r.iName.setAttribute('aria-invalid', String(!!m && /nombre|actividad/i.test(m)));
+        r.iIni.setAttribute('aria-invalid', String(!!m && !/nombre|actividad/i.test(m)));
+        r.iFin.setAttribute('aria-invalid', String(!!m && !/nombre|actividad/i.test(m)));
+      });
+
+      var shown = v.general.join(' ');
+      errBox.textContent = shown; errBox.hidden = !shown;
+      btnSave.disabled = v.hasErr || !dirty;
+      btnUndo.disabled = !dirty;
+      status.className = 'label';
+      status.textContent = dirty ? (v.hasErr ? 'Corrige los errores marcados para guardar.' : 'Cambios sin guardar.') : '';
+    }
+    refresh();
+    if (editable) status.textContent = '';
+    return card;
+  }
+
+  // Campo fecha-hora con segundos; devuelve { label, input }.
+  function mkDt(caption, ms, disabled, aria) {
+    var label = mk('label');
+    label.appendChild(mk('span', aria ? 'cap' : '', caption));
+    var input = document.createElement('input');
+    input.type = 'datetime-local';
+    input.step = '1';
+    input.value = isFinite(ms) ? toInput(ms) : '';
+    input.disabled = !!disabled;
+    if (aria) input.setAttribute('aria-label', aria);
+    label.appendChild(input);
+    return { label: label, input: input };
+  }
+
+  window.addEventListener('beforeunload', function (e) {
+    if (anyDirty()) { e.preventDefault(); e.returnValue = ''; }
+  });
+})();
+</script>
+</body>
+</html>

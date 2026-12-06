@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Progreso PPAP por número de parte</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f4f5f7;
+            padding: 10px 12px 30px;
+            color: #111;
+        }
+
+        h2 {
+            font-size: 21px;
+            margin-bottom: 16px;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .toolbar label {
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        select,
+        button {
+            font-family: inherit;
+            font-size: 14px;
+            padding: 7px 12px;
+            border-radius: 4px;
+        }
+
+        select {
+            min-width: 180px;
+            border: 1px solid #aaa;
+            background: white;
+        }
+
+        button {
+            border: none;
+            cursor: pointer;
+        }
+
+        #agregarParte {
+            background: #198754;
+            color: white;
+        }
+
+        #guardar {
+            background: #2878ed;
+            color: white;
+        }
+
+        button:hover:not(:disabled) {
+            filter: brightness(.92);
+        }
+
+        button:disabled {
+            opacity: .6;
+            cursor: wait;
+        }
+
+        #mensaje {
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .error {
+            color: #d00000;
+        }
+
+        .ok {
+            color: #137333;
+        }
+
+        .leyenda {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 15px;
+            font-size: 13px;
+        }
+
+        .leyenda span {
+            display: inline-block;
+            padding: 5px 9px;
+            border-radius: 3px;
+            border: 1px solid #ddd;
+        }
+
+        .pendiente {
+            background: white;
+            color: #999;
+        }
+
+        .en-proceso {
+            background: #ffe69a;
+            color: #705500;
+        }
+
+        .completo {
+            background: #7bd991;
+            color: #075b26;
+        }
+
+        .instrucciones {
+            border: none !important;
+            padding-left: 4px !important;
+        }
+
+        .tabla-contenedor {
+            width: 100%;
+            overflow-x: auto;
+            background: white;
+            border-radius: 5px;
+            box-shadow: 0 1px 4px #ccc;
+        }
+
+        table {
+            width: 100%;
+            min-width: 1100px;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        th,
+        td {
+            border: 1px solid #d0d5dc;
+            padding: 0;
+            text-align: center;
+        }
+
+        thead th {
+            height: 184px;
+            background: #24364f;
+            color: white;
+            font-size: 12px;
+        }
+
+        th.parte,
+        td.parte {
+            width: 155px;
+        }
+
+        th.avance,
+        td.avance {
+            width: 80px;
+        }
+
+        th.etapa {
+            width: 46px;
+            vertical-align: bottom;
+        }
+
+        th.etapa span {
+            display: inline-block;
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            white-space: nowrap;
+            padding: 8px 0;
+            font-size: 12px;
+        }
+
+        td.parte {
+            padding: 10px 7px;
+            text-align: left;
+            color: #c21807;
+            font-size: 12px;
+            font-weight: normal;
+        }
+
+        td.estado {
+            height: 34px;
+            cursor: pointer;
+            user-select: none;
+            font-size: 15px;
+            transition: filter .12s;
+        }
+
+        td.estado:hover {
+            filter: brightness(.93);
+        }
+
+        td.estado:focus {
+            outline: 2px solid #2878ed;
+            outline-offset: -3px;
+        }
+
+        td.avance {
+            background: white;
+            font-weight: bold;
+            font-size: 12px;
+        }
+
+        /* Columnas de envío y firma (no cuentan en el avance). */
+        th.envio {
+            width: 46px;
+            vertical-align: bottom;
+            background: #3b2f5c;
+        }
+
+        th.envio span {
+            display: inline-block;
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            white-space: nowrap;
+            padding: 8px 0;
+            font-size: 12px;
+        }
+
+        th.envio.primera,
+        td.envio.primera {
+            border-left: 3px solid #24364f;
+        }
+
+        tr.modificado td.parte {
+            font-weight: bold;
+        }
+
+        tr.modificado td.parte::after {
+            content: ' *';
+            color: #2878ed;
+        }
+
+        .vacio {
+            padding: 18px;
+            text-align: center;
+            color: #666;
+        }
+
+        @media (max-width: 600px) {
+            body {
+                padding: 8px;
+            }
+
+            h2 {
+                font-size: 18px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>Progreso PPAP por número de parte</h2>
+
+<div class="toolbar">
+
+    <label for="nuevoNumeroParte">
+        Número de parte:
+    </label>
+
+    <select id="nuevoNumeroParte">
+        <option value="">Seleccionar número de parte...</option>
+
+        <% (partes || []).forEach(function(p) { %>
+            <option value="<%= p.pa6 %>"><%= p.pa6 %></option>
+        <% }); %>
+    </select>
+
+    <button type="button" id="agregarParte">
+        + Agregar renglón
+    </button>
+
+    <button type="button" id="guardar">
+        Guardar cambios
+    </button>
+
+    <span id="mensaje" role="status" aria-live="polite"></span>
+
+</div>
+
+<div class="leyenda">
+    <span class="pendiente">○ Pendiente</span>
+    <span class="en-proceso">◐ En proceso</span>
+    <span class="completo">● Completo</span>
+
+    <span class="instrucciones">
+        Clic izquierdo avanza el estado · Clic derecho lo regresa
+    </span>
+</div>
+
+<div class="tabla-contenedor">
+
+    <table>
+        <thead>
+            <tr>
+                <th class="parte">Número de parte</th>
+
+                <% [
+                    "1. Registro de diseño",
+                    "2. Cambios de ingeniería",
+                    "3. Aprobación de ingeniería",
+                    "4. DFMEA",
+                    "5. Diagrama de flujo",
+                    "6. PFMEA",
+                    "7. Plan de control",
+                    "8. MSA",
+                    "9. Resultados dimensionales",
+                    "10. Pruebas material/desempeño",
+                    "11. Estudios iniciales de proceso",
+                    "12. Laboratorio calificado",
+                    "13. AAR (Apariencia)",
+                    "14. Muestras de producción",
+                    "15. Muestra maestra",
+                    "16. Ayudas de verificación",
+                    "17. Requisitos del cliente",
+                    "18. PSW"
+                ].forEach(function(etapa) { %>
+
+                    <th class="etapa" title="<%= etapa %>">
+                        <span><%= etapa %></span>
+                    </th>
+
+                <% }); %>
+
+                <th class="avance">Avance</th>
+
+                <th class="envio primera" title="Enviado al cliente">
+                    <span>Enviado</span>
+                </th>
+
+                <th class="envio" title="Firmado por el cliente">
+                    <span>Firmado</span>
+                </th>
+            </tr>
+        </thead>
+
+        <tbody id="tablaProgreso">
+            <tr>
+                <td colspan="22" class="vacio">
+                    Cargando registros...
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+</div>
+
+<script>
+(() => {
+    'use strict';
+
+    // Registros que envía la ruta GET /p.
+    const registrosIniciales =
+        <%- JSON.stringify(registros || []).replace(/</g, '\\u003c') %>;
+
+    const selector = document.getElementById('nuevoNumeroParte');
+    const tabla = document.getElementById('tablaProgreso');
+    const botonAgregar = document.getElementById('agregarParte');
+    const botonGuardar = document.getElementById('guardar');
+    const mensaje = document.getElementById('mensaje');
+
+    const etapas = [
+        "Registro de diseño",
+        "Cambios de ingeniería",
+        "Aprobación de ingeniería",
+        "DFMEA",
+        "Diagrama de flujo",
+        "PFMEA",
+        "Plan de control",
+        "MSA",
+        "Resultados dimensionales",
+        "Pruebas material/desempeño",
+        "Estudios iniciales de proceso",
+        "Laboratorio calificado",
+        "AAR (Apariencia)",
+        "Muestras de producción",
+        "Muestra maestra",
+        "Ayudas de verificación",
+        "Requisitos del cliente",
+        "PSW"
+    ];
+
+    const simbolos = ["○", "◐", "●"];
+
+    const clases = [
+        "pendiente",
+        "en-proceso",
+        "completo"
+    ];
+
+    const nombresEstados = [
+        "Pendiente",
+        "En proceso",
+        "Completo"
+    ];
+
+    // Mapa de números de parte y sus estados.
+    const datos = new Map();
+
+    let guardando = false;
+
+    // Validar un estado individual (0, 1 o 2).
+    function normalizarValor(valor) {
+        const numero = Number(valor ?? 0);
+
+        return Number.isInteger(numero) &&
+               numero >= 0 &&
+               numero <= 2
+            ? numero
+            : 0;
+    }
+
+    // Normalizar y validar los 18 estados.
+    function normalizarEstados(estados) {
+        return Array.from({ length: 18 }, (_, i) =>
+            normalizarValor(Array.isArray(estados) ? estados[i] : 0)
+        );
+    }
+
+    function obtenerEstados(parte) {
+        return datos.get(parte).estados;
+    }
+
+    function hayCambiosPendientes() {
+        return [...datos.values()].some(r => r.modificado);
+    }
+
+    function marcarModificado(parte) {
+        datos.get(parte).modificado = true;
+
+        const fila = [...tabla.querySelectorAll('tr[data-parte]')]
+            .find(tr => tr.dataset.parte === parte);
+
+        if (fila) fila.classList.add('modificado');
+    }
+
+    // Completo = 1 punto; En proceso = 0.5 puntos.
+    function calcularAvance(estados) {
+        const puntos = estados.reduce((total, estado) => {
+            if (estado === 2) return total + 1;
+            if (estado === 1) return total + 0.5;
+            return total;
+        }, 0);
+
+        return Math.round((puntos / 18) * 100);
+    }
+
+    function mostrarMensaje(texto, tipo = '') {
+        mensaje.textContent = texto;
+        mensaje.className = tipo;
+    }
+
+    function actualizarAvance(parte) {
+        const fila = [...tabla.querySelectorAll('tr[data-parte]')]
+            .find(tr => tr.dataset.parte === parte);
+
+        if (!fila) return;
+
+        fila.querySelector('.avance').textContent =
+            calcularAvance(obtenerEstados(parte)) + '%';
+    }
+
+    /*
+     * Celda de estado genérica.
+     *   etiqueta: texto para title/aria-label.
+     *   leer():   devuelve el estado actual (0-2).
+     *   escribir(valor): guarda el nuevo estado.
+     *   claseExtra: clase adicional de la celda (opcional).
+     */
+    function crearCeldaEstado(parte, etiqueta, leer, escribir, claseExtra = '') {
+        const celda = document.createElement('td');
+        const base = ('estado ' + claseExtra).trim();
+
+        celda.className = base;
+        celda.tabIndex = 0;
+        celda.setAttribute('role', 'button');
+
+        function actualizar() {
+            const estado = leer();
+
+            celda.textContent = simbolos[estado];
+            celda.className = base + ' ' + clases[estado];
+
+            celda.title = etiqueta + ': ' + nombresEstados[estado];
+
+            celda.setAttribute(
+                'aria-label',
+                etiqueta + ': ' + nombresEstados[estado]
+            );
+        }
+
+        function cambiarEstado(direccion) {
+            if (guardando) return;
+
+            escribir((leer() + direccion + 3) % 3);
+
+            actualizar();
+            actualizarAvance(parte);
+            marcarModificado(parte);
+
+            mostrarMensaje('Hay cambios pendientes de guardar.');
+        }
+
+        // Clic izquierdo: avanza el estado.
+        celda.addEventListener('click', () => {
+            cambiarEstado(1);
+        });
+
+        // Clic derecho: regresa el estado.
+        celda.addEventListener('contextmenu', event => {
+            event.preventDefault();
+            cambiarEstado(-1);
+        });
+
+        // Teclado: Enter/espacio avanza; flecha izquierda regresa.
+        celda.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                cambiarEstado(1);
+            } else if (event.key === 'ArrowLeft') {
+                event.preventDefault();
+                cambiarEstado(-1);
+            } else if (event.key === 'ArrowRight') {
+                event.preventDefault();
+                cambiarEstado(1);
+            }
+        });
+
+        actualizar();
+
+        return celda;
+    }
+
+    function crearRenglon(parte) {
+        const fila = document.createElement('tr');
+
+        fila.dataset.parte = parte;
+
+        if (datos.get(parte).modificado) {
+            fila.classList.add('modificado');
+        }
+
+        const celdaParte = document.createElement('td');
+        celdaParte.className = 'parte';
+        celdaParte.textContent = parte;
+
+        fila.appendChild(celdaParte);
+
+        for (let i = 0; i < 18; i++) {
+            fila.appendChild(crearCeldaEstado(
+                parte,
+                etapas[i],
+                () => obtenerEstados(parte)[i],
+                valor => { obtenerEstados(parte)[i] = valor; }
+            ));
+        }
+
+        const celdaAvance = document.createElement('td');
+
+        celdaAvance.className = 'avance';
+        celdaAvance.textContent =
+            calcularAvance(obtenerEstados(parte)) + '%';
+
+        fila.appendChild(celdaAvance);
+
+        // Enviado y Firmado: mismo ciclo de 3 estados, fuera del avance.
+        fila.appendChild(crearCeldaEstado(
+            parte,
+            'Enviado',
+            () => datos.get(parte).enviado,
+            valor => { datos.get(parte).enviado = valor; },
+            'envio primera'
+        ));
+
+        fila.appendChild(crearCeldaEstado(
+            parte,
+            'Firmado',
+            () => datos.get(parte).firmado,
+            valor => { datos.get(parte).firmado = valor; },
+            'envio'
+        ));
+
+        return fila;
+    }
+
+    function renderizarTabla() {
+        tabla.replaceChildren();
+
+        if (datos.size === 0) {
+            const fila = document.createElement('tr');
+            const celda = document.createElement('td');
+
+            celda.colSpan = 22;
+            celda.className = 'vacio';
+
+            celda.textContent =
+                'No hay registros. Selecciona un número de parte y agrega un renglón.';
+
+            fila.appendChild(celda);
+            tabla.appendChild(fila);
+
+            return;
+        }
+
+        // Ordenar alfabéticamente/numeralmente por número de parte.
+        const partesOrdenadas = [...datos.keys()].sort((a, b) =>
+            a.localeCompare(b, undefined, { numeric: true })
+        );
+
+        partesOrdenadas.forEach(parte => {
+            tabla.appendChild(crearRenglon(parte));
+        });
+    }
+
+    function actualizarOpciones() {
+        const partesAgregadas = new Set(datos.keys());
+
+        Array.from(selector.options).forEach(opcion => {
+            if (!opcion.value) return;
+
+            opcion.disabled = partesAgregadas.has(opcion.value);
+        });
+
+        if (selector.value && partesAgregadas.has(selector.value)) {
+            selector.value = '';
+        }
+    }
+
+    function agregarParte() {
+        if (guardando) return;
+
+        const parte = selector.value;
+
+        if (!parte) {
+            mostrarMensaje(
+                'Selecciona un número de parte.',
+                'error'
+            );
+            return;
+        }
+
+        if (datos.has(parte)) {
+            mostrarMensaje(
+                'Este número de parte ya está en la tabla.',
+                'error'
+            );
+            return;
+        }
+
+        // Los renglones nuevos empiezan con sus 18 estados pendientes.
+        datos.set(parte, {
+            estados: Array(18).fill(0),
+            enviado: 0,
+            firmado: 0,
+            modificado: true
+        });
+
+        renderizarTabla();
+        actualizarOpciones();
+
+        selector.value = '';
+
+        mostrarMensaje(
+            'Renglón agregado. Presiona Guardar cambios para registrarlo.'
+        );
+    }
+
+    async function guardarCambios() {
+        if (guardando) return;
+
+        // Solo se envían los renglones con cambios.
+        const registros = [...datos.entries()]
+            .filter(([, registro]) => registro.modificado)
+            .map(([numparte, registro]) => ({
+                numparte,
+                estados: [...registro.estados],
+                enviado: registro.enviado,
+                firmado: registro.firmado
+            }));
+
+        if (registros.length === 0) {
+            mostrarMensaje('No hay cambios pendientes de guardar.');
+            return;
+        }
+
+        guardando = true;
+
+        botonGuardar.disabled = true;
+        botonAgregar.disabled = true;
+        selector.disabled = true;
+
+        let guardados = 0;
+        const errores = [];
+
+        try {
+            // Guardar cada número de parte mediante POST /p.
+            for (const registro of registros) {
+                try {
+                    const respuesta = await fetch('/p', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                        },
+                        body: JSON.stringify(registro)
+                    });
+
+                    const contentType =
+                        respuesta.headers.get('content-type') || '';
+
+                    if (!contentType.includes('application/json')) {
+                        const texto = await respuesta.text();
+
+                        throw new Error(
+                            'El servidor no devolvió JSON. HTTP ' +
+                            respuesta.status + '. ' +
+                            texto.slice(0, 120).replace(/\s+/g, ' ')
+                        );
+                    }
+
+                    const resultado = await respuesta.json();
+
+                    if (!respuesta.ok || !resultado.ok) {
+                        throw new Error(
+                            resultado.error ||
+                            'No se pudo guardar el registro.'
+                        );
+                    }
+
+                    guardados++;
+
+                    // Ya quedó en MongoDB: limpiar la marca de cambio.
+                    const actual = datos.get(registro.numparte);
+                    if (actual) actual.modificado = false;
+
+                    const fila = [...tabla.querySelectorAll('tr[data-parte]')]
+                        .find(tr => tr.dataset.parte === registro.numparte);
+                    if (fila) fila.classList.remove('modificado');
+
+                } catch (error) {
+                    errores.push({
+                        parte: registro.numparte,
+                        mensaje: error.message
+                    });
+                }
+            }
+
+            if (errores.length === 0) {
+                mostrarMensaje(
+                    'Guardado correctamente: ' +
+                    guardados + ' números de parte.',
+                    'ok'
+                );
+            } else {
+                // Mostrar el primer error real para facilitar el diagnóstico.
+                mostrarMensaje(
+                    'Guardados: ' + guardados +
+                    '. Errores: ' + errores.length +
+                    '. ' + errores[0].parte + ': ' + errores[0].mensaje,
+                    'error'
+                );
+
+                console.error('Errores al guardar PPAP:', errores);
+            }
+
+        } finally {
+            guardando = false;
+
+            botonGuardar.disabled = false;
+            botonAgregar.disabled = false;
+            selector.disabled = false;
+
+            actualizarOpciones();
+        }
+    }
+
+    // Cargar todos los registros existentes desde MongoDB.
+    registrosIniciales.forEach(registro => {
+        if (registro.numparte == null) return;
+
+        const parte = String(registro.numparte).trim();
+
+        if (!parte) return;
+
+        // Registros históricos sin enviado/firmado quedan en 0 (Pendiente).
+        datos.set(parte, {
+            estados: normalizarEstados(registro.estados),
+            enviado: normalizarValor(registro.enviado),
+            firmado: normalizarValor(registro.firmado),
+            modificado: false
+        });
+    });
+
+    botonAgregar.addEventListener('click', agregarParte);
+    botonGuardar.addEventListener('click', guardarCambios);
+
+    // Avisar si se intenta salir con cambios sin guardar.
+    window.addEventListener('beforeunload', event => {
+        if (hayCambiosPendientes()) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+    });
+
+    renderizarTabla();
+    actualizarOpciones();
+
+})();
+</script>
+
+</body>
+</html>

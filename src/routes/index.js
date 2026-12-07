@@ -5,7 +5,7 @@ const multer = require('multer');
 const fs = require("fs");
 const path = require("path");
 const ejs = require("ejs");
-const puppeteer = require("puppeteer"); // O puppeteer-core, según usas
+const { lanzarNavegador } = require("../navegador");
 const RegistroProduccion = require('../models/RegistroProduccion');
 const Medicion = require('./models/Medicion');
 const PMS = require('../models/pms');
@@ -360,7 +360,7 @@ router.get("/ppap17.07pi/:id", async (req, res) => {
     );
 
     // Lanzar Puppeteer y generar PDF
-    const browser = await puppeteer.launch();
+    const browser = await lanzarNavegador();          // ← CAMBIO 1
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "networkidle0" });
 
@@ -378,7 +378,7 @@ router.get("/ppap17.07pi/:id", async (req, res) => {
       "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
     });
 
-    res.send(pdfBuffer);
+    res.send(Buffer.from(pdfBuffer));               // ← CAMBIO 2
   } catch (err) {
     console.error("Error al generar PDF:", err);
     res.status(500).send("Error al generar el PDF.");

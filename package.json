@@ -10,6 +10,7 @@
   "author": "Mendietr",
   "license": "ISC",
   "dependencies": {
+    "@sparticuz/chromium": "^158.0.0",
     "bcrypt-nodejs": "^0.0.3",
     "body-parser": "^1.20.2",
     "ejs": "^3.1.9",
@@ -22,7 +23,7 @@
     "morgan": "^1.10.0",
     "multer": "^2.0.1",
     "path": "^0.12.7",
-    "puppeteer": "^19.11.1",
+    "puppeteer-core": "^26.0.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

@@ -1,8 +1,8 @@
 async function lanzarNavegador() {
-  const puppeteer = require('puppeteer-core');
+  const puppeteer = (await import('puppeteer-core')).default;
 
   if (process.env.VERCEL) {
-    const chromium = require('@sparticuz/chromium');
+    const chromium = (await import('@sparticuz/chromium')).default;
     return puppeteer.launch({
       args: chromium.args,
       executablePath: await chromium.executablePath(),
@@ -11,7 +11,8 @@ async function lanzarNavegador() {
   }
 
   return puppeteer.launch({
-    executablePath: process.env.CHROME_PATH,
+    executablePath: process.env.CHROME_PATH ||
+      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
     headless: true,
   });
 }

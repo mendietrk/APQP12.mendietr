@@ -319,7 +319,7 @@ router.get("/ppap2pi/:id", async (req, res) => {
     );
 
     // Lanzar Puppeteer y generar PDF
-    const browser = await puppeteer.launch();
+    const browser = await lanzarNavegador();
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "networkidle0" });
 
@@ -337,7 +337,7 @@ router.get("/ppap2pi/:id", async (req, res) => {
       "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
     });
 
-    res.send(pdfBuffer);
+    res.send(Buffer.from(pdfBuffer));
   } catch (err) {
     console.error("Error al generar PDF:", err);
     res.status(500).send("Error al generar el PDF.");
@@ -401,7 +401,7 @@ router.get("/ppap17.08pi/:id", async (req, res) => {
     );
 
     // Lanzar Puppeteer y generar PDF
-    const browser = await puppeteer.launch();
+    const browser = await lanzarNavegador();
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "networkidle0" });
 
@@ -419,7 +419,7 @@ router.get("/ppap17.08pi/:id", async (req, res) => {
       "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
     });
 
-    res.send(pdfBuffer);
+    res.send(Buffer.from(pdfBuffer));
   } catch (err) {
     console.error("Error al generar PDF:", err);
     res.status(500).send("Error al generar el PDF.");
@@ -447,7 +447,7 @@ router.get("/ppap14pi/:id", async (req, res) => {
     );
 
     // Lanzar Puppeteer y generar PDF
-    const browser = await puppeteer.launch();
+    const browser = await lanzarNavegador();
     const page = await browser.newPage();
     await page.setContent(html, { waitUntil: "networkidle0" });
 
@@ -465,7 +465,7 @@ router.get("/ppap14pi/:id", async (req, res) => {
       "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
     });
 
-    res.send(pdfBuffer);
+    res.send(Buffer.from(pdfBuffer));
   } catch (err) {
     console.error("Error al generar PDF:", err);
     res.status(500).send("Error al generar el PDF.");
@@ -625,7 +625,7 @@ rutasPPAP.forEach(({ path: ruta, subtitle, description, footerText, fileNamePref
 
       const nombreArchivo = `${fileNamePrefix} ${pars.pa6 || "sin_nombre"}.pdf`;
 
-      const browser = await puppeteer.launch();
+      const browser = await lanzarNavegador();
       const page = await browser.newPage();
       await page.setContent(html, { waitUntil: "networkidle0" });
 
@@ -641,7 +641,7 @@ rutasPPAP.forEach(({ path: ruta, subtitle, description, footerText, fileNamePref
         "Content-Disposition": `attachment; filename="${nombreArchivo}"`,
       });
 
-      res.send(pdfBuffer);
+      res.send(Buffer.from(pdfBuffer));
     } catch (err) {
       console.error(`Error al generar PDF para ${ruta}:`, err);
       res.status(500).send("Error al generar el PDF.");
@@ -900,10 +900,7 @@ router.get('/pcpexcel2pdf/:id', async (req, res) => {
     const nombreArchivo = `07.Control Plan ${nombreParte}.pdf`;
 
     // Iniciar navegador Puppeteer
-    browser = await puppeteer.launch({
-      headless: 'new',
-      args: ['--no-sandbox', '--disable-setuid-sandbox']
-    });
+    browser = await lanzarNavegador();
 
     const page = await browser.newPage();
 
@@ -951,7 +948,7 @@ router.get('/pcpexcel2pdf/:id', async (req, res) => {
       'Content-Length': pdfBuffer.length
     });
 
-    res.send(pdfBuffer);
+    res.send(Buffer.from(pdfBuffer));
 
   } catch (error) {
     console.error('Error al generar PDF:', error);
